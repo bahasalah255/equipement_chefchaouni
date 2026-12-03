@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import AnimatedCounter from '../components/layout/AnimatedCounter.jsx'
 import HomeSectionTitle from '../components/layout/HomeSectionTitle.jsx'
@@ -19,6 +19,45 @@ const galleryModules = import.meta.glob('../assets/images/*.jpeg', {
 })
 
 const GALLERY_IMAGES = Object.values(galleryModules)
+const CatalogueJourney = lazy(() => import('../components/three/CatalogueJourney.jsx'))
+
+function CatalogueJourneyPlaceholder() {
+  return (
+    <div className="min-h-[400vh] bg-[#071526] text-white" role="status" aria-label="Chargement du catalogue 3D">
+      <div className="sticky top-0 flex h-screen items-center justify-center">
+        <span className="h-8 w-8 animate-spin rounded-full border-2 border-white/20 border-t-orange-500" />
+      </div>
+    </div>
+  )
+}
+
+function LazyCatalogueJourney({ categories }) {
+  const container = useRef(null)
+  const [shouldLoad, setShouldLoad] = useState(false)
+
+  useEffect(() => {
+    if (!container.current) return undefined
+
+    const observer = new IntersectionObserver(([entry]) => {
+      if (!entry.isIntersecting) return
+      setShouldLoad(true)
+      observer.disconnect()
+    }, { rootMargin: '100px 0px' })
+
+    observer.observe(container.current)
+    return () => observer.disconnect()
+  }, [])
+
+  return (
+    <div ref={container}>
+      {shouldLoad ? (
+        <Suspense fallback={<CatalogueJourneyPlaceholder />}>
+          <CatalogueJourney categories={categories} />
+        </Suspense>
+      ) : <CatalogueJourneyPlaceholder />}
+    </div>
+  )
+}
 
 const CATEGORIES = [
   { name: 'Outillage', slug: 'outillage', number: '01', icon: '◈', text: 'Perceuses, meuleuses, clés et outils professionnels.' },
@@ -78,7 +117,7 @@ export default function Home() {
   }
 
   return (
-    <div className="overflow-hidden bg-[#F7F5F2]">
+    <div className="overflow-x-clip bg-[#F7F5F2]">
       <section className="relative min-h-[560px] overflow-hidden bg-[#0F2438] text-white md:min-h-[680px]">
         <div className="absolute inset-0">
           {GALLERY_IMAGES.map((image, index) => (
@@ -176,6 +215,8 @@ export default function Home() {
           ))}
         </div>
       </section>
+
+      <LazyCatalogueJourney categories={CATEGORIES} />
 
       <section className="mx-auto max-w-7xl px-4 py-20 sm:px-6 md:px-16 md:py-28">
         <div className="grid gap-12 lg:grid-cols-[0.92fr_1.08fr] lg:items-center">

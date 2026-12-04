@@ -3,11 +3,7 @@ import * as THREE from 'three'
 import { Canvas, useFrame } from '@react-three/fiber'
 import { Environment, OrbitControls } from '@react-three/drei'
 import BoltModel from './BoltModel.jsx'
-import { PITCH } from './BoltModel.jsx'
-import ImpactWrench from './ImpactWrench.jsx'
-import SteelPlate from './SteelPlate.jsx'
 import WeldingScene from './WeldingScene.jsx'
-import { descentAt, hitPulseAt, rotationAt } from './tightening.js'
 
 const CHAPTER_LENGTH = 0.21
 const CHAPTER_FOUR_START = CHAPTER_LENGTH * 3
@@ -25,48 +21,9 @@ function SceneContents({ progressRef, compact, mobile, glowElementRef, debug3d }
   const smoothedProgress = useRef(0)
   const warmRim = useRef()
   const boltTransition = useRef()
-  const tightening = useRef({
-    active: false,
-    chapterProgress: 0,
-    rotation: 0,
-    translateY: 0,
-    hover: 0,
-    compression: 0,
-    seatedPulse: 0,
-    pulse: 0,
-    boltX: 0,
-    boltY: 0,
-    boltZ: 0,
-    baseY: 0,
-    scale: 1,
-    rotationX: 0,
-    baseRotationY: 0,
-    rotationZ: 0,
-  })
 
   useFrame((_, delta) => {
     const rawProgress = progressRef.current
-    const chapterProgress = clamp01(rawProgress / CHAPTER_LENGTH)
-    const active = rawProgress >= 0 && rawProgress < CHAPTER_LENGTH
-    const seat = smoothstep(0.8, 0.9, chapterProgress)
-    const exitReset = smoothstep(0.97, 1, chapterProgress)
-    tightening.current.active = active
-    tightening.current.chapterProgress = chapterProgress
-    tightening.current.rotation = active ? rotationAt(chapterProgress) : 0
-    tightening.current.translateY = active
-      ? descentAt(chapterProgress, PITCH) * (1 - exitReset)
-      : 0
-    tightening.current.hover = active
-      ? 0.12 * (1 - smoothstep(0, 0.15, chapterProgress))
-      : 0
-    tightening.current.compression = active
-      ? seat * (1 - smoothstep(0.97, 1, chapterProgress))
-      : 0
-    tightening.current.seatedPulse = active
-      ? seat * (1 - smoothstep(0.9, 0.98, chapterProgress))
-      : 0
-    tightening.current.pulse = active ? hitPulseAt(chapterProgress) : 0
-
     smoothedProgress.current = THREE.MathUtils.damp(
       smoothedProgress.current,
       rawProgress,
@@ -100,12 +57,9 @@ function SceneContents({ progressRef, compact, mobile, glowElementRef, debug3d }
           progressRef={smoothedProgress}
           compact={compact}
           mobile={mobile}
-          tightenRef={tightening}
           debug3d={debug3d}
         />
       </group>
-      <SteelPlate tightenRef={tightening} mobile={mobile} />
-      <ImpactWrench tightenRef={tightening} compact={compact} mobile={mobile} />
       <WeldingScene
         progressRef={smoothedProgress}
         compact={compact}
@@ -149,7 +103,6 @@ export default function Scene({ progressRef, compact, mobile, visible, glowEleme
             minDistance={4}
             maxDistance={18}
           />
-          <axesHelper args={[2]} position={[1.55, 0.65, 0]} />
         </>
       )}
     </Canvas>

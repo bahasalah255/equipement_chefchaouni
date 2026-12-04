@@ -7,9 +7,9 @@ const CHAPTER_TWO_START = CHAPTER_LENGTH
 const CHAPTER_THREE_START = CHAPTER_LENGTH * 2
 const CHAPTER_FOUR_START = CHAPTER_LENGTH * 3
 const FINAL_START = CHAPTER_LENGTH * 4
-export const HEX_SIZE = 0.6
-export const HEX_ORIENTATION = Math.PI / 6
-export const PITCH = 0.14
+const HEX_SIZE = 0.6
+const HEX_ORIENTATION = Math.PI / 6
+const PITCH = 0.14
 
 function clamp01(value) {
   return Math.min(1, Math.max(0, value))
@@ -134,7 +134,7 @@ function createRoundedTipGeometry(compact) {
   return new THREE.LatheGeometry(points, compact ? 24 : 48)
 }
 
-export default function BoltModel({ progressRef, compact, mobile, tightenRef, debug3d }) {
+export default function BoltModel({ progressRef, compact, mobile, debug3d }) {
   const bolt = useRef()
   const head = useRef()
   const washer = useRef()
@@ -143,7 +143,6 @@ export default function BoltModel({ progressRef, compact, mobile, tightenRef, de
   const elapsed = useRef(0)
   const baseY = useRef(0)
   const baseRotationY = useRef(0)
-  const cameraShake = useRef(0)
   const headGeometry = useMemo(() => createHexHeadGeometry(), [])
   const threadGeometry = useMemo(() => createThreadGeometry(compact), [compact])
   const roughnessMap = useMemo(() => createBrushedRoughnessTexture(), [])
@@ -154,20 +153,17 @@ export default function BoltModel({ progressRef, compact, mobile, tightenRef, de
   useFrame((state, delta) => {
     if (!bolt.current) return
 
-    const tighten = tightenRef.current
     elapsed.current += delta
     const progress = progressRef.current
     const chapterTwo = smoothstep(CHAPTER_TWO_START, CHAPTER_TWO_START + CHAPTER_LENGTH, progress)
     const chapterThree = smoothstep(CHAPTER_THREE_START, CHAPTER_THREE_START + CHAPTER_LENGTH, progress)
     const chapterFour = smoothstep(CHAPTER_FOUR_START, CHAPTER_FOUR_START + CHAPTER_LENGTH, progress)
     const final = smoothstep(FINAL_START, FINAL_START + 0.065, progress)
-    const chapterOne = 1 - smoothstep(CHAPTER_LENGTH * 0.94, CHAPTER_LENGTH, progress)
     const chapterTwoLocal = clamp01((progress - CHAPTER_TWO_START) / CHAPTER_LENGTH)
     const exploded = smoothstep(0.12, 0.32, chapterTwoLocal) * (1 - smoothstep(0.68, 0.9, chapterTwoLocal))
     const group = bolt.current
     const baseScale = mobile ? 0.68 : 1
-    const chapterOneScale = 1 - chapterOne * (mobile ? 0.1 : 0.18)
-    const modelScale = baseScale * chapterOneScale * (1 - chapterThree * 0.14) * (1 - final * (mobile ? 0.34 : 0.45))
+    const modelScale = baseScale * (1 - chapterThree * 0.14) * (1 - final * (mobile ? 0.34 : 0.45))
     const chapterRotation = chapterTwo * Math.PI + chapterThree * Math.PI * 2 + chapterFour * Math.PI * 0.3
     const targetX = mobile ? 0 : 1.55 + final * 0.2
     const targetY = mobile ? 1.05 - final * 0.2 : 0
@@ -178,10 +174,10 @@ export default function BoltModel({ progressRef, compact, mobile, tightenRef, de
       4.5,
       delta,
     )
-    group.rotation.y = baseRotationY.current + (tighten?.active ? tighten.rotation : 0)
+    group.rotation.y = baseRotationY.current
     group.rotation.x = THREE.MathUtils.damp(
       group.rotation.x,
-      0.23 + chapterOne * 0.07 + Math.sin(elapsed.current * 0.45) * 0.025,
+      0.23 + Math.sin(elapsed.current * 0.45) * 0.025,
       3.5,
       delta,
     )
@@ -194,40 +190,18 @@ export default function BoltModel({ progressRef, compact, mobile, tightenRef, de
       delta,
     )
     group.position.y = baseY.current
-      + (tighten?.active ? tighten.hover : 0)
-      - (tighten?.active ? tighten.translateY : 0)
     group.scale.setScalar(THREE.MathUtils.damp(group.scale.x, modelScale, 4.5, delta))
 
-    const tighteningFrame = tighten?.active
-      ? 1 - smoothstep(0.9, 1, tighten.chapterProgress)
-      : 0
     const cameraZ = 6 - chapterTwo * 0.18 - chapterThree * 0.45 + final * 0.5
-      + tighteningFrame * (mobile ? 4 : 4.2)
-    const cameraTargetY = -chapterThree * 0.24 + tighteningFrame * 0.65
+    const cameraTargetY = -chapterThree * 0.24
     if (!debug3d) {
       state.camera.position.z = THREE.MathUtils.damp(state.camera.position.z, cameraZ, 3.5, delta)
-      state.camera.position.y = THREE.MathUtils.damp(
-        state.camera.position.y,
-        cameraTargetY + tighteningFrame * cameraZ * Math.tan(Math.PI / 12),
-        3.5,
-        delta,
-      )
+      state.camera.position.y = THREE.MathUtils.damp(state.camera.position.y, cameraTargetY, 3.5, delta)
       state.camera.lookAt(0, cameraTargetY, 0)
     }
-    const shakePhase = Math.round(((tighten?.chapterProgress || 0) - 0.3) / 0.5 * 7)
-    const shakeTarget = tighten?.active
-      ? Math.sin(shakePhase * 31.7) * tighten.pulse * 0.0015
-      : 0
-    cameraShake.current = THREE.MathUtils.damp(cameraShake.current, debug3d ? 0 : shakeTarget, 18, delta)
-    if (!debug3d) state.camera.rotation.z = cameraShake.current
 
     if (head.current) head.current.position.y = THREE.MathUtils.damp(head.current.position.y, 0.97 + exploded * 0.42, 7, delta)
     if (washer.current) washer.current.position.y = THREE.MathUtils.damp(washer.current.position.y, 0.77 + exploded * 0.2, 7, delta)
-    if (washer.current) {
-      washer.current.scale.y = 1 - (tighten?.active ? tighten.compression * 0.06 : 0)
-      const material = washer.current.children[0]?.material
-      if (material) material.emissiveIntensity = tighten?.active ? tighten.seatedPulse * 0.22 : 0
-    }
     if (shaft.current) shaft.current.position.y = THREE.MathUtils.damp(shaft.current.position.y, -exploded * 0.22, 7, delta)
 
     const opacity = 1 - final * 0.5
@@ -235,17 +209,6 @@ export default function BoltModel({ progressRef, compact, mobile, tightenRef, de
       if (object.material) object.material.opacity = opacity
     })
     if (tipMaterial.current) tipMaterial.current.emissiveIntensity = 0.04 + chapterFour * 1.1
-
-    if (tighten) {
-      tighten.boltX = group.position.x
-      tighten.boltY = group.position.y
-      tighten.boltZ = group.position.z
-      tighten.baseY = baseY.current
-      tighten.scale = group.scale.x
-      tighten.rotationX = group.rotation.x
-      tighten.baseRotationY = baseRotationY.current
-      tighten.rotationZ = group.rotation.z
-    }
   })
 
   return (

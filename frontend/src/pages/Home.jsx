@@ -18,8 +18,122 @@ const galleryModules = import.meta.glob('../assets/images/*.jpeg', {
   import: 'default',
 })
 
+const galleryWebpModules = import.meta.glob('../assets/images/webp/*.webp', {
+  eager: true,
+  query: '?url',
+  import: 'default',
+})
+
 const GALLERY_IMAGES = Object.values(galleryModules)
 const CatalogueJourney = lazy(() => import('../components/three/CatalogueJourney.jsx'))
+
+const SPANS = [
+  'col-span-2 row-span-2 md:col-span-2 md:row-span-2',
+  'col-span-1 row-span-1 md:col-span-1 md:row-span-1',
+  'col-span-1 row-span-1 md:col-span-1 md:row-span-1',
+  'col-span-1 row-span-1 md:col-span-1 md:row-span-1',
+  'col-span-1 row-span-1 md:col-span-1 md:row-span-1',
+  'col-span-1 row-span-1 md:col-span-2 md:row-span-1',
+  'col-span-1 row-span-1 md:col-span-2 md:row-span-1',
+]
+
+const POSITIONS = [
+  '50% 0%',
+  '50% 12%',
+  '50% 50%',
+  '50% 18%',
+  '50% 50%',
+  '50% 50%',
+  '50% 50%',
+]
+
+const GALLERY_FILES = [
+  {
+    filename: 'WhatsApp Image 2026-11-21 at 19.17.49.jpeg',
+    alt: 'Façade du magasin Équipement Chefchaouni à Casablanca',
+    caption: 'Notre magasin à Casablanca',
+    width: 3024,
+    height: 4032,
+  },
+  {
+    filename: 'WhatsApp Image 2026-11-21 at 19.17.00.jpeg',
+    alt: 'Rayon King Tony et Toptul dans le magasin',
+    caption: 'Rayon King Tony / Toptul',
+    width: 3024,
+    height: 4032,
+  },
+  {
+    filename: 'WhatsApp Image 2026-11-21 at 19.17.46 (1).jpeg',
+    alt: 'Allée de rayonnages de quincaillerie et de visserie',
+    caption: 'Allées de quincaillerie et visserie',
+    width: 3024,
+    height: 4032,
+  },
+  {
+    filename: 'WhatsApp Image 2026-11-21 at 19.17.01 (2).jpeg',
+    alt: 'Rayonnages de produits de quincaillerie dans le magasin',
+    caption: 'Un large choix pour les professionnels',
+    width: 3024,
+    height: 4032,
+  },
+  {
+    filename: 'WhatsApp Image 2026-11-21 at 19.17.43 (1).jpeg',
+    alt: 'Présentoirs de produits et fournitures de quincaillerie',
+    caption: 'Fournitures et équipements',
+    width: 960,
+    height: 1280,
+  },
+  {
+    filename: 'WhatsApp Image 2026-11-21 at 19.17.44 (1).jpeg',
+    alt: 'Rayonnages de quincaillerie vus depuis une allée du magasin',
+    caption: 'Rayonnages et matériel professionnel',
+    width: 1280,
+    height: 960,
+  },
+  {
+    filename: 'WhatsApp Image 2026-11-21 at 19.17.44 (3).jpeg',
+    alt: 'Présentoirs et rayonnages à l’intérieur du magasin',
+    caption: 'Équipements disponibles en magasin',
+    width: 1280,
+    height: 960,
+  },
+]
+
+const GALLERY = GALLERY_FILES.map((image, index) => {
+  const src = galleryModules[`../assets/images/${image.filename}`]
+  const baseName = image.filename.replace(/\.jpeg$/i, '')
+  const srcSet = [800, 1400]
+    .map((width) => {
+      const webpSrc = galleryWebpModules[`../assets/images/webp/${baseName}-${width}.webp`]
+      return webpSrc ? `${webpSrc} ${width}w` : null
+    })
+    .filter(Boolean)
+    .join(', ')
+
+  return {
+    src,
+    srcSet,
+    alt: image.alt,
+    caption: image.caption,
+    position: POSITIONS[index],
+    span: SPANS[index],
+    width: image.width,
+    height: image.height,
+  }
+}).filter((image) => image.src)
+
+const FALLBACK_SPAN_CLASSES = {
+  mobile: {
+    1: 'col-span-1',
+    2: 'col-span-2',
+  },
+  desktop: {
+    1: 'md:col-span-1',
+    2: 'md:col-span-2',
+    3: 'md:col-span-3',
+    4: 'md:col-span-4',
+  },
+}
 
 function CatalogueJourneyPlaceholder() {
   return (
@@ -80,6 +194,16 @@ const BRANDS = [
 export default function Home() {
   const [activeSlide, setActiveSlide] = useState(0)
   const [quoteStatus, setQuoteStatus] = useState('')
+  const [galleryRevealed, setGalleryRevealed] = useState(false)
+  const [selectedGalleryIndex, setSelectedGalleryIndex] = useState(null)
+  const galleryRef = useRef(null)
+  const galleryDialogRef = useRef(null)
+  const galleryCloseRef = useRef(null)
+  const galleryTouchStart = useRef(null)
+  const galleryPreviousFocus = useRef(null)
+  const galleryPreviousOverflow = useRef('')
+  const galleryIsOpen = selectedGalleryIndex !== null
+  const activeGalleryImage = galleryIsOpen ? GALLERY[selectedGalleryIndex] : null
 
   useEffect(() => {
     if (!GALLERY_IMAGES.length) return undefined
@@ -89,12 +213,82 @@ export default function Home() {
     return () => window.clearInterval(timer)
   }, [])
 
+  useEffect(() => {
+    if (!galleryRef.current) return undefined
+
+    if (!('IntersectionObserver' in window)) {
+      const frame = window.requestAnimationFrame(() => setGalleryRevealed(true))
+      return () => window.cancelAnimationFrame(frame)
+    }
+
+    const observer = new IntersectionObserver(([entry]) => {
+      if (!entry.isIntersecting) return
+      setGalleryRevealed(true)
+      observer.disconnect()
+    }, { rootMargin: '0px 0px -8% 0px' })
+
+    observer.observe(galleryRef.current)
+    return () => observer.disconnect()
+  }, [])
+
+  useEffect(() => {
+    if (!galleryIsOpen) return undefined
+
+    const dialog = galleryDialogRef.current
+    if (!dialog) return undefined
+
+    galleryPreviousFocus.current = document.activeElement
+    galleryPreviousOverflow.current = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    dialog.showModal()
+    galleryCloseRef.current?.focus()
+
+    return () => {
+      if (dialog.open) dialog.close()
+      document.body.style.overflow = galleryPreviousOverflow.current
+      if (galleryPreviousFocus.current instanceof HTMLElement) {
+        galleryPreviousFocus.current.focus()
+      }
+    }
+  }, [galleryIsOpen])
+
   function previousSlide() {
     setActiveSlide((current) => (current - 1 + GALLERY_IMAGES.length) % GALLERY_IMAGES.length)
   }
 
   function nextSlide() {
     setActiveSlide((current) => (current + 1) % GALLERY_IMAGES.length)
+  }
+
+  function moveGalleryImage(direction) {
+    setSelectedGalleryIndex((current) => (
+      (current + direction + GALLERY.length) % GALLERY.length
+    ))
+  }
+
+  function handleGalleryKeyDown(event) {
+    if (event.key === 'Escape') {
+      event.preventDefault()
+      setSelectedGalleryIndex(null)
+    } else if (event.key === 'ArrowLeft') {
+      event.preventDefault()
+      moveGalleryImage(-1)
+    } else if (event.key === 'ArrowRight') {
+      event.preventDefault()
+      moveGalleryImage(1)
+    }
+  }
+
+  function handleGalleryTouchStart(event) {
+    galleryTouchStart.current = event.changedTouches[0].clientX
+  }
+
+  function handleGalleryTouchEnd(event) {
+    if (galleryTouchStart.current === null) return
+    const swipeDistance = event.changedTouches[0].clientX - galleryTouchStart.current
+    galleryTouchStart.current = null
+    if (Math.abs(swipeDistance) < 48) return
+    moveGalleryImage(swipeDistance > 0 ? -1 : 1)
   }
 
   async function handleQuote(event) {
@@ -249,32 +443,88 @@ export default function Home() {
         </div>
       </section>
 
-      {GALLERY_IMAGES.length > 0 ? (
-        <section className="bg-[#0F2438] py-20 text-white md:py-28">
+      {GALLERY.length > 0 ? (
+        <section ref={galleryRef} className="bg-[#0F2438] py-20 text-white md:py-28">
           <div className="mx-auto max-w-7xl px-4 sm:px-6 md:px-16">
-            <div className="flex items-end justify-between gap-6">
-              <HomeSectionTitle
-                eyebrow="Galerie"
-                title="Notre univers en images"
-                subtitle="Découvrez une sélection de nos équipements et projets."
-              />
-              <Link to="/realisations" className="hidden text-sm font-bold uppercase tracking-wide text-orange-400 md:block">Toutes les réalisations →</Link>
-            </div>
-
-            <div className="mt-10 grid auto-rows-[180px] grid-cols-2 gap-3 md:grid-cols-4 md:auto-rows-[280px]">
-              {GALLERY_IMAGES.slice(0, 7).map((image, index) => (
-                <figure
-                  key={image}
-                  className={[
-                    'group relative overflow-hidden rounded-sm',
-                    index === 0 ? 'col-span-2 row-span-2' : '',
-                    index === 4 ? 'md:col-span-2' : '',
-                  ].join(' ')}
+            <header className="mb-10">
+              <div className="flex flex-col md:flex-row md:items-end md:justify-between md:gap-6">
+                <div className="flex min-w-0 flex-col items-start">
+                  <p className="mb-3 text-sm font-semibold uppercase tracking-[0.2em] text-orange-500">Galerie</p>
+                  <h2
+                    className="mb-4 text-[clamp(2rem,4.5vw,4rem)] font-extrabold uppercase leading-[0.95] text-white"
+                    style={{ fontFamily: 'Archivo, Inter, ui-sans-serif, system-ui, sans-serif' }}
+                  >
+                    Notre univers en images
+                  </h2>
+                  <Link
+                    to="/realisations"
+                    className="mb-4 mt-1 self-end text-sm font-bold uppercase tracking-wide text-orange-400 transition-colors hover:text-orange-300 md:hidden"
+                  >
+                    Toutes les réalisations →
+                  </Link>
+                </div>
+                <Link
+                  to="/realisations"
+                  className="mb-4 hidden whitespace-nowrap text-sm font-bold uppercase tracking-wide text-orange-400 transition-colors hover:text-orange-300 md:block"
                 >
-                  <img src={image} alt={`Equipement Chefchaouni ${index + 1}`} loading="lazy" className="h-full w-full object-cover transition duration-700 group-hover:scale-105" />
-                  <div className="absolute inset-0 bg-gradient-to-t from-[#071526]/70 via-transparent to-transparent opacity-0 transition group-hover:opacity-100" />
-                </figure>
-              ))}
+                  Toutes les réalisations →
+                </Link>
+              </div>
+              <p className="max-w-3xl text-base leading-7 text-slate-300">
+                Découvrez une sélection de nos équipements et projets.
+              </p>
+            </header>
+
+            <div className="grid auto-rows-[160px] grid-flow-dense grid-cols-2 gap-3 md:auto-rows-[260px] md:grid-cols-4">
+              {GALLERY.map((image, index) => {
+                const isLast = index === GALLERY.length - 1
+                const spanClass = GALLERY.length === SPANS.length
+                  ? image.span
+                  : isLast
+                    ? `${FALLBACK_SPAN_CLASSES.mobile[2 - ((GALLERY.length - 1) % 2)]} ${FALLBACK_SPAN_CLASSES.desktop[4 - ((GALLERY.length - 1) % 4)]}`
+                    : 'col-span-1 md:col-span-1'
+
+                return (
+                  <figure
+                    key={image.src}
+                    className={[
+                      'group relative min-h-0 overflow-hidden rounded-sm border-b border-transparent transition-[opacity,transform,border-color] duration-700 ease-out',
+                      galleryRevealed ? 'translate-y-0 opacity-100' : 'translate-y-6 opacity-0',
+                      'motion-reduce:translate-y-0 motion-reduce:opacity-100 motion-reduce:transition-none',
+                      spanClass,
+                    ].join(' ')}
+                    style={{ transitionDelay: galleryRevealed ? `${index * 60}ms` : '0ms' }}
+                  >
+                    <button
+                      type="button"
+                      className="absolute inset-0 block h-full w-full cursor-zoom-in text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-inset focus-visible:outline-orange-400"
+                      aria-label={`Ouvrir l’image : ${image.caption}`}
+                      onClick={() => setSelectedGalleryIndex(index)}
+                    >
+                      <img
+                        src={image.src}
+                        srcSet={image.srcSet || undefined}
+                        sizes="(max-width: 767px) calc(100vw - 2rem), (max-width: 1279px) 50vw, 640px"
+                        alt={image.alt}
+                        width={image.width}
+                        height={image.height}
+                        loading="lazy"
+                        decoding="async"
+                        className="absolute inset-0 h-full w-full object-cover transition-transform duration-700 group-hover:scale-105 motion-reduce:transform-none motion-reduce:transition-none"
+                        style={{ objectPosition: image.position }}
+                      />
+                      <span className="pointer-events-none absolute inset-0 bg-[#0F2438]/10 mix-blend-multiply opacity-100 transition-opacity duration-300 group-hover:opacity-0" />
+                    </button>
+                    <figcaption className="pointer-events-none absolute inset-x-0 bottom-0 z-10 bg-gradient-to-t from-[#071526]/80 via-[#071526]/20 to-transparent px-4 pb-4 pt-12 text-sm font-semibold text-white opacity-100 transition-opacity duration-300 motion-reduce:transition-none md:opacity-0 md:group-hover:opacity-100">
+                      {image.caption}
+                    </figcaption>
+                    <span
+                      aria-hidden="true"
+                      className="pointer-events-none absolute inset-x-0 bottom-0 z-20 h-1 origin-left scale-x-0 bg-orange-500 transition-transform duration-500 group-hover:scale-x-100 motion-reduce:transform-none motion-reduce:transition-none"
+                    />
+                  </figure>
+                )
+              })}
             </div>
           </div>
         </section>
@@ -382,6 +632,73 @@ export default function Home() {
           </div>
         </div>
       </section>
+
+      <dialog
+        ref={galleryDialogRef}
+        aria-modal="true"
+        aria-label="Galerie d’images"
+        className="fixed inset-0 m-0 h-dvh max-h-none w-screen max-w-none overflow-hidden border-0 bg-transparent p-0 text-white backdrop:bg-[#071526]/95"
+        onCancel={(event) => {
+          event.preventDefault()
+          setSelectedGalleryIndex(null)
+        }}
+        onClick={(event) => {
+          if (event.target === event.currentTarget) setSelectedGalleryIndex(null)
+        }}
+        onKeyDown={handleGalleryKeyDown}
+      >
+        {activeGalleryImage ? (
+          <div className="relative flex h-full w-full items-center justify-center bg-[#071526]/95 px-4 py-16 sm:px-10">
+            <button
+              ref={galleryCloseRef}
+              type="button"
+              aria-label="Fermer la galerie"
+              className="absolute right-4 top-4 z-20 flex h-11 w-11 items-center justify-center rounded-full border border-white/30 bg-[#071526]/80 text-3xl leading-none text-white transition hover:border-orange-400 hover:text-orange-300 focus-visible:outline focus-visible:outline-2 focus-visible:outline-orange-400 sm:right-6 sm:top-6"
+              onClick={() => setSelectedGalleryIndex(null)}
+            >
+              ×
+            </button>
+            <button
+              type="button"
+              aria-label="Image précédente"
+              className="absolute left-3 top-1/2 z-20 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full border border-white/30 bg-[#071526]/80 text-2xl text-white transition hover:border-orange-400 hover:text-orange-300 focus-visible:outline focus-visible:outline-2 focus-visible:outline-orange-400 sm:left-6"
+              onClick={() => moveGalleryImage(-1)}
+            >
+              ‹
+            </button>
+            <figure className="flex max-h-full max-w-[min(100%,1200px)] flex-col items-center">
+              <img
+                src={activeGalleryImage.src}
+                srcSet={activeGalleryImage.srcSet || undefined}
+                sizes="100vw"
+                alt={activeGalleryImage.alt}
+                width={activeGalleryImage.width}
+                height={activeGalleryImage.height}
+                loading="eager"
+                decoding="async"
+                className="max-h-[calc(100dvh-12rem)] max-w-full touch-none rounded-sm object-contain"
+                style={{ objectPosition: activeGalleryImage.position }}
+                onTouchStart={handleGalleryTouchStart}
+                onTouchEnd={handleGalleryTouchEnd}
+              />
+              <figcaption className="mt-4 flex w-full max-w-4xl items-center justify-between gap-4 text-sm sm:text-base">
+                <span className="font-semibold">{activeGalleryImage.caption}</span>
+                <span className="shrink-0 text-orange-300" aria-live="polite">
+                  {selectedGalleryIndex + 1} / {GALLERY.length}
+                </span>
+              </figcaption>
+            </figure>
+            <button
+              type="button"
+              aria-label="Image suivante"
+              className="absolute right-3 top-1/2 z-20 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full border border-white/30 bg-[#071526]/80 text-2xl text-white transition hover:border-orange-400 hover:text-orange-300 focus-visible:outline focus-visible:outline-2 focus-visible:outline-orange-400 sm:right-6"
+              onClick={() => moveGalleryImage(1)}
+            >
+              ›
+            </button>
+          </div>
+        ) : null}
+      </dialog>
     </div>
   )
 }
